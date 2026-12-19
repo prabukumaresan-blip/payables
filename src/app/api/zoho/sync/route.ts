@@ -50,18 +50,24 @@ export async function POST(req: NextRequest) {
     let payablesToUpsert: any[] = [];
 
     if (supabase) {
-      // 3. Fetch existing Supabase vendors
-      let vendorQuery = supabase.from('vendors').select('*');
-      if (targetCompanyId) {
-        vendorQuery = vendorQuery.or(`company_id.eq.${targetCompanyId},company_id.is.null`);
+      // 3. Fetch existing Supabase vendors (paginated to avoid 1000-row limit)
+      const existingVendorsList: any[] = [];
+      let vFrom = 0;
+      const vPageSize = 1000;
+      while (true) {
+        let vendorQuery = supabase.from('vendors').select('*').range(vFrom, vFrom + vPageSize - 1);
+        if (targetCompanyId) {
+          vendorQuery = vendorQuery.or(`company_id.eq.${targetCompanyId},company_id.is.null`);
+        }
+        const { data: vPage, error: vendorFetchError } = await vendorQuery;
+        if (vendorFetchError) {
+          throw new Error(`Failed to fetch vendors from Supabase: ${vendorFetchError.message}`);
+        }
+        if (!vPage || vPage.length === 0) break;
+        existingVendorsList.push(...vPage);
+        if (vPage.length < vPageSize) break;
+        vFrom += vPageSize;
       }
-      const { data: existingVendors, error: vendorFetchError } = await vendorQuery;
-
-      if (vendorFetchError) {
-        throw new Error(`Failed to fetch vendors from Supabase: ${vendorFetchError.message}`);
-      }
-
-      const existingVendorsList = existingVendors || [];
 
       // 4. Batch Prepare Vendors for Upsert
       vendorsToUpsert = zohoVendors.map((zv) => {
@@ -140,13 +146,24 @@ export async function POST(req: NextRequest) {
       }
       updatedVendorsCount = vendorsToUpsert.length;
 
-      // 5. Fetch existing Payables for matching
-      let payablesQuery = supabase.from('payables').select('*');
-      if (targetCompanyId) {
-        payablesQuery = payablesQuery.or(`company_id.eq.${targetCompanyId},company_id.is.null`);
+      // 5. Fetch existing Payables for matching (paginated to avoid 1000-row limit)
+      const existingPayablesList: any[] = [];
+      let pFrom = 0;
+      const pPageSize = 1000;
+      while (true) {
+        let payablesQuery = supabase.from('payables').select('*').range(pFrom, pFrom + pPageSize - 1);
+        if (targetCompanyId) {
+          payablesQuery = payablesQuery.or(`company_id.eq.${targetCompanyId},company_id.is.null`);
+        }
+        const { data: pPage, error: pFetchError } = await payablesQuery;
+        if (pFetchError) {
+          throw new Error(`Failed to fetch payables from Supabase: ${pFetchError.message}`);
+        }
+        if (!pPage || pPage.length === 0) break;
+        existingPayablesList.push(...pPage);
+        if (pPage.length < pPageSize) break;
+        pFrom += pPageSize;
       }
-      const { data: existingPayablesData } = await payablesQuery;
-      const existingPayablesList = existingPayablesData || [];
 
       // Map unpaid Zoho bills by bill_id
       const unpaidZohoBillsMap = new Map<string, typeof zohoBills[0]>();

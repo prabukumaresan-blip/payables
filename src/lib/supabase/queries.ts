@@ -1114,17 +1114,34 @@ export async function getAllPayables(filters: { companyId?: string } = {}): Prom
   const companies = await getCompanies();
   if (!shouldUseMock()) {
     const supabase = createBrowserSupabase();
-    let query = supabase
-      .from('payables')
-      .select('*, category:categories(*), pdc:pdcs(*), loan:loan_schedule(*)');
+    const allRows: any[] = [];
+    let from = 0;
+    const pageSize = 1000;
+    let fetchError: any = null;
 
-    if (filters.companyId && filters.companyId.toLowerCase() !== 'all') {
-      query = query.eq('company_id', filters.companyId);
+    while (true) {
+      let query = supabase
+        .from('payables')
+        .select('*, category:categories(*), pdc:pdcs(*), loan:loan_schedule(*)')
+        .range(from, from + pageSize - 1);
+
+      if (filters.companyId && filters.companyId.toLowerCase() !== 'all') {
+        query = query.eq('company_id', filters.companyId);
+      }
+
+      const { data, error } = await query;
+      if (error) {
+        fetchError = error;
+        break;
+      }
+      if (!data || data.length === 0) break;
+      allRows.push(...data);
+      if (data.length < pageSize) break;
+      from += pageSize;
     }
 
-    const { data, error } = await query;
-    if (!error && data) {
-      return (data as any[]).map((p: any) => ({
+    if (!fetchError) {
+      return allRows.map((p: any) => ({
         ...p,
         company: companies.find(c => c.id === p.company_id) || companies[0]
       })) as Payable[];
@@ -1153,9 +1170,22 @@ export async function getVendors(): Promise<Vendor[]> {
   if (!shouldUseMock()) {
     try {
       const supabase = createBrowserSupabase();
-      const { data, error } = await supabase.from('vendors').select('*').order('name');
-      if (!error && data && data.length > 0) {
-        vendorsList = data;
+      const allVendors: Vendor[] = [];
+      let from = 0;
+      const pageSize = 1000;
+      while (true) {
+        const { data, error } = await supabase
+          .from('vendors')
+          .select('*')
+          .order('name')
+          .range(from, from + pageSize - 1);
+        if (error || !data || data.length === 0) break;
+        allVendors.push(...data);
+        if (data.length < pageSize) break;
+        from += pageSize;
+      }
+      if (allVendors.length > 0) {
+        vendorsList = allVendors;
       }
     } catch (e) {
       console.warn('Error fetching Supabase vendors, using local:', e);
@@ -1511,12 +1541,27 @@ export async function getAllPaymentHistory(): Promise<PaymentHistory[]> {
   if (!shouldUseMock()) {
     try {
       const supabase = createBrowserSupabase();
-      const { data, error } = await supabase
-        .from('payment_history')
-        .select('*')
-        .order('payment_date', { ascending: false });
-      if (!error && data) {
-        return data.map((item: any) => {
+      const allHistory: any[] = [];
+      let from = 0;
+      const pageSize = 1000;
+      let fetchError: any = null;
+      while (true) {
+        const { data, error } = await supabase
+          .from('payment_history')
+          .select('*')
+          .order('payment_date', { ascending: false })
+          .range(from, from + pageSize - 1);
+        if (error) {
+          fetchError = error;
+          break;
+        }
+        if (!data || data.length === 0) break;
+        allHistory.push(...data);
+        if (data.length < pageSize) break;
+        from += pageSize;
+      }
+      if (!fetchError) {
+        return allHistory.map((item: any) => {
           let zohoPaymentId = item.zoho_payment_id || null;
           if (!zohoPaymentId && item.notes) {
             const match = item.notes.match(/\[ZOHO_PAYMENT:([a-zA-Z0-9_-]+)\]/);

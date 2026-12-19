@@ -848,8 +848,19 @@ export default function PayableForm({ categories, payable, defaultVendorName, on
                     {vendors.filter(v => v.name.toLowerCase().includes(vendorSearch.toLowerCase())).length === 0 ? (
                       <div className="py-4 text-center text-xs text-slate-400">No vendors found</div>
                     ) : (
-                      vendors
-                        .filter(v => v.name.toLowerCase().includes(vendorSearch.toLowerCase()))
+                      Array.from(
+                        vendors
+                          .filter(v => v.name.toLowerCase().includes(vendorSearch.toLowerCase()))
+                          .reduce((map, v) => {
+                            const key = v.name.trim().toLowerCase();
+                            const existing = map.get(key);
+                            if (!existing || (selectedCompanyId && v.company_id === selectedCompanyId)) {
+                              map.set(key, v);
+                            }
+                            return map;
+                          }, new Map<string, Vendor>())
+                          .values()
+                      )
                         .map((v) => (
                           <div 
                             key={v.id}
