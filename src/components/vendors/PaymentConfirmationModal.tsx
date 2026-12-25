@@ -314,18 +314,12 @@ export default function PaymentConfirmationModal({
     }
   };
 
-  // Launch WhatsApp with target phone (clean text-only remittance breakdown)
+  // Download PDF Payment Confirmation and open WhatsApp chat (no text)
   const triggerWhatsAppWithPhone = (phoneNum?: string | null) => {
-    openWhatsApp({
-      vendorName: vendor.name,
-      phoneNumber: phoneNum,
-      amount: Number(payment.amount),
-      paymentDate: payment.payment_date,
-      referenceNo: payment.reference_no,
-      bankAccount: payment.bank_account || vendor.bank_account || vendor.account_no,
-      companyName: companyName,
-      title: payable?.title
-    });
+    handleDownloadPDF();
+    const digits = (phoneNum || '').replace(/\D/g, '');
+    const waUrl = digits ? `https://wa.me/${digits}` : 'https://wa.me/';
+    window.open(waUrl, '_blank', 'noopener,noreferrer');
   };
 
   // Handle WhatsApp button click:

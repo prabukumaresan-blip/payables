@@ -9,7 +9,8 @@ import {
   Category 
 } from '@/lib/supabase/mockDb';
 import { 
-  addPaymentRecord, 
+  addPaymentRecord,
+  createPayable, 
   deletePaymentRecord, 
   getAllPaymentHistory, 
   deletePayable 
@@ -164,10 +165,6 @@ export default function VendorTransactionsModal({
   // Submit recorded payment
   const handleSubmitPayment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedPayableForPayment) {
-      setPayError('Please select a bill to apply payment to.');
-      return;
-    }
     const amtNum = parseFloat(payAmount);
     if (isNaN(amtNum) || amtNum <= 0) {
       setPayError('Please enter a valid amount greater than 0 OMR.');
@@ -178,6 +175,28 @@ export default function VendorTransactionsModal({
     setPayError(null);
 
     try {
+      let targetPayable = selectedPayableForPayment;
+      if (!targetPayable) {
+        const vendorCat = categories.find(c => c.name.toLowerCase().includes('vendor')) || categories[0];
+        targetPayable = await createPayable({
+          company_id: vendor.company_id || 'comp-1',
+          title: 'VENDOR PAYMENT',
+          category_id: vendorCat?.id || 'cat-1',
+          vendor_name: vendor.name,
+          amount: amtNum,
+          currency: 'OMR',
+          due_date: payDate,
+          month_year: payDate.substring(0, 7),
+          status: 'pending',
+          paid_amount: 0,
+          recurrence: 'once',
+          reference_no: payRefNo || null,
+          bank_account: payBankAccount || null,
+          notes: payNotes || `Direct payment to ${vendor.name}`,
+          payment_date: null
+        });
+      }
+
       // Direct WhatsApp notification if vendor has phone
       if (vendor.phone) {
         openWhatsApp({
@@ -187,18 +206,18 @@ export default function VendorTransactionsModal({
           paymentDate: payDate,
           referenceNo: payRefNo || null,
           bankAccount: payBankAccount || null,
-          title: selectedPayableForPayment.title
+          title: targetPayable.title
         });
       }
 
       await addPaymentRecord({
-        payable_id: selectedPayableForPayment.id,
+        payable_id: targetPayable.id,
         amount: amtNum,
         payment_date: payDate,
         reference_no: payRefNo || null,
         bank_account: payBankAccount || null,
         notes: payNotes || null,
-        company_id: selectedPayableForPayment.company_id || vendor.company_id || null
+        company_id: targetPayable.company_id || vendor.company_id || null
       });
 
       setPaymentSuccessMsg(`Payment of OMR ${amtNum.toFixed(3)} recorded successfully!`);
@@ -952,7 +971,7 @@ export default function VendorTransactionsModal({
                 </button>
                 <button
                   type="submit"
-                  disabled={paySubmitting || unpaidBills.length === 0}
+                  disabled={paySubmitting}
                   className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold uppercase tracking-wider shadow-md shadow-emerald-600/20 disabled:opacity-50 flex items-center gap-1.5"
                 >
                   {paySubmitting ? (
