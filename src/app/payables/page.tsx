@@ -88,6 +88,7 @@ function PayablesContent() {
   const [exportAmounts, setExportAmounts] = useState<Record<string, string>>({});
 
   const [categoryIdFilter, setCategoryIdFilter] = useState('all');
+  const [vendorFilter, setVendorFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [companyFilter, setCompanyFilter] = useState<string>(selectedCompanyId || 'all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -133,7 +134,10 @@ function PayablesContent() {
       setVendorsList(vList);
       setEmployeesList(empList);
       setLandownersList(landList);
-      setPayables(list);
+      const filteredList = vendorFilter !== 'all'
+        ? list.filter((p) => (p.vendor_name || '').trim().toLowerCase() === vendorFilter.toLowerCase())
+        : list;
+      setPayables(filteredList);
       setSelectedIds([]); // Clear selection
     } catch (e) {
       console.error('Error loading payables:', e);
@@ -144,7 +148,7 @@ function PayablesContent() {
 
   useEffect(() => {
     loadData();
-  }, [selectedMonth, categoryIdFilter, statusFilter, companyFilter, searchQuery]);
+  }, [selectedMonth, categoryIdFilter, vendorFilter, statusFilter, companyFilter, searchQuery]);
 
   // Sync export debit fields whenever export modal opens
   useEffect(() => {
@@ -701,6 +705,26 @@ function PayablesContent() {
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>{c.name}</option>
               ))}
+            </select>
+
+            {/* Vendor Filter */}
+            <select
+              value={vendorFilter}
+              onChange={(e) => setVendorFilter(e.target.value)}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 outline-none cursor-pointer focus:border-indigo-500 max-w-[200px]"
+            >
+              <option value="all">All Vendors</option>
+              {Array.from(
+                new Set(
+                  vendorsList
+                    .map((v) => v.name?.trim())
+                    .filter((name): name is string => Boolean(name))
+                )
+              )
+                .sort((a, b) => a.localeCompare(b))
+                .map((name) => (
+                  <option key={name} value={name}>{name}</option>
+                ))}
             </select>
 
             {/* Status Filter */}
