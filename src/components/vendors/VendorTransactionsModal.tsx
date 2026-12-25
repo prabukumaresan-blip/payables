@@ -326,6 +326,7 @@ export default function VendorTransactionsModal({
   timelineItems.sort((a, b) => b.date.localeCompare(a.date));
 
   return (
+    <>
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 overflow-hidden">
       {/* Backdrop */}
       <div 
@@ -771,6 +772,7 @@ export default function VendorTransactionsModal({
         </div>
 
       </div>
+    </div>
 
       {/* Nested Modal: Create / Edit Bill */}
       {isAddBillOpen && (
@@ -1002,6 +1004,6 @@ export default function VendorTransactionsModal({
         />
       )}
 
-    </div>
+    </>
   );
 }
