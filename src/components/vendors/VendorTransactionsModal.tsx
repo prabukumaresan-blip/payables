@@ -137,6 +137,21 @@ export default function VendorTransactionsModal({
   // Unpaid or partially paid bills for recording payments
   const unpaidBills = vendorBills.filter(b => b.status !== 'paid' && b.status !== 'cancelled');
 
+  // Add bill to Payables Queue in localStorage
+  const handleAddToPayableQueue = (payable: Payable) => {
+    try {
+      const raw = localStorage.getItem('payables_payment_queue');
+      const existing: string[] = raw ? JSON.parse(raw) : [];
+      if (!existing.includes(payable.id)) {
+        const updated = [...existing, payable.id];
+        localStorage.setItem('payables_payment_queue', JSON.stringify(updated));
+      }
+      setPaymentSuccessMsg(`"${payable.title}" added to Payables Queue! Open Payables module to export.`);
+    } catch (e) {
+      console.error('Error adding to payables queue:', e);
+    }
+  };
+
   // Open Record Payment modal
   const handleOpenRecordPayment = (payable?: Payable) => {
     setPayError(null);
@@ -696,14 +711,23 @@ export default function VendorTransactionsModal({
                         {isBill && item.rawPayable && (
                           <>
                             {item.status !== 'paid' && (
-                              <button
-                                onClick={() => handleOpenRecordPayment(item.rawPayable)}
+                              <>
+                                <button
+                                  onClick={() => handleAddToPayableQueue(item.rawPayable!)}
+                                  className="px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-semibold border border-indigo-200 transition-colors"
+                                  title="Add to Payables Queue for batch export"
+                                >
+                                  + Queue
+                                </button>
+                                <button
+                                  onClick={() => handleOpenRecordPayment(item.rawPayable)}
                                 className="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold transition-colors flex items-center gap-1"
                                 title="Pay this bill"
                               >
                                 <ArrowUpRight className="h-3.5 w-3.5" />
                                 Pay
                               </button>
+                              </>
                             )}
                             <button
                               onClick={() => {

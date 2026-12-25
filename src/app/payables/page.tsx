@@ -101,6 +101,29 @@ function PayablesContent() {
 
   // Bulk Selection
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [queueIds, setQueueIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('payables_payment_queue');
+      if (raw) setQueueIds(JSON.parse(raw));
+    } catch {}
+  }, [payables.length]);
+
+  const handleSelectAndExportQueue = () => {
+    const validIds = queueIds.filter((id) => payables.some((p) => p.id === id));
+    if (validIds.length === 0) {
+      alert('No queued payables found in the current view. Try switching Month to "All Months" or Company to "All Companies".');
+      return;
+    }
+    setSelectedIds(validIds);
+    setIsExportOpen(true);
+  };
+
+  const handleClearQueue = () => {
+    localStorage.removeItem('payables_payment_queue');
+    setQueueIds([]);
+  };
 
   // Pagination & Sorting
   const [currentPage, setCurrentPage] = useState(1);
@@ -807,7 +830,32 @@ function PayablesContent() {
             </select>
           </div>
 
-          {/* Add New Button & Actions */}
+            {/* Payables Queue Banner */}
+            {queueIds.length > 0 && (
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/70 px-4 py-2.5 text-xs">
+                <div className="flex items-center gap-2 text-indigo-900 font-semibold">
+                  <span>Payables Queue: {queueIds.length} item(s) ready for payment export</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleSelectAndExportQueue}
+                    className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 transition-colors"
+                  >
+                    Select & Export Queue
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleClearQueue}
+                    className="rounded-lg border border-indigo-200 bg-white px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition-colors"
+                  >
+                    Clear Queue
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Add New Button & Actions */}
           <div className="flex items-center flex-wrap gap-2">
             {selectedIds.length > 0 && (
               <div className="flex items-center flex-wrap gap-1.5 mr-1">
