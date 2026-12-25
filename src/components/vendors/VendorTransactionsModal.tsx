@@ -208,7 +208,8 @@ export default function VendorTransactionsModal({
           reference_no: payRefNo || null,
           bank_account: payBankAccount || null,
           notes: payNotes || `Direct payment to ${vendor.name}`,
-          payment_date: null
+          payment_date: null,
+          attachment_url: null
         });
       }
 
