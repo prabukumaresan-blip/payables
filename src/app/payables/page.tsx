@@ -89,6 +89,8 @@ function PayablesContent() {
 
   const [categoryIdFilter, setCategoryIdFilter] = useState('all');
   const [vendorFilter, setVendorFilter] = useState('all');
+  const [vendorFilterSearch, setVendorFilterSearch] = useState('');
+  const [isVendorFilterOpen, setIsVendorFilterOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState('all');
   const [companyFilter, setCompanyFilter] = useState<string>(selectedCompanyId || 'all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -707,25 +709,88 @@ function PayablesContent() {
               ))}
             </select>
 
-            {/* Vendor Filter */}
-            <select
-              value={vendorFilter}
-              onChange={(e) => setVendorFilter(e.target.value)}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 outline-none cursor-pointer focus:border-indigo-500 max-w-[200px]"
-            >
-              <option value="all">All Vendors</option>
-              {Array.from(
-                new Set(
-                  vendorsList
-                    .map((v) => v.name?.trim())
-                    .filter((name): name is string => Boolean(name))
-                )
-              )
-                .sort((a, b) => a.localeCompare(b))
-                .map((name) => (
-                  <option key={name} value={name}>{name}</option>
-                ))}
-            </select>
+            {/* Searchable Vendor Filter */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setIsVendorFilterOpen((prev) => !prev)}
+                className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 outline-none cursor-pointer focus:border-indigo-500 min-w-[160px] max-w-[220px]"
+              >
+                <span className="truncate">
+                  {vendorFilter === 'all' ? 'All Vendors' : vendorFilter}
+                </span>
+                <span className="text-slate-400 text-[10px]">▼</span>
+              </button>
+
+              {isVendorFilterOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-30"
+                    onClick={() => setIsVendorFilterOpen(false)}
+                  />
+                  <div className="absolute left-0 mt-1 z-40 w-64 rounded-xl border border-slate-200 bg-white shadow-lg p-2">
+                    <input
+                      type="text"
+                      value={vendorFilterSearch}
+                      onChange={(e) => setVendorFilterSearch(e.target.value)}
+                      placeholder="Search vendor..."
+                      autoFocus
+                      className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-800 outline-none focus:border-indigo-500 mb-1.5"
+                    />
+                    <div className="max-h-56 overflow-y-auto divide-y divide-slate-50">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setVendorFilter('all');
+                          setIsVendorFilterOpen(false);
+                          setVendorFilterSearch('');
+                        }}
+                        className={cn(
+                          'w-full text-left px-2.5 py-1.5 text-xs rounded-lg hover:bg-slate-50',
+                          vendorFilter === 'all' ? 'font-semibold text-indigo-600 bg-indigo-50/50' : 'text-slate-700'
+                        )}
+                      >
+                        All Vendors
+                      </button>
+                      {Array.from(
+                        new Set(
+                          vendorsList
+                            .filter((v) => {
+                              if (companyFilter && companyFilter.toLowerCase() !== 'all') {
+                                return !v.company_id || v.company_id === companyFilter;
+                              }
+                              return true;
+                            })
+                            .map((v) => v.name?.trim())
+                            .filter((name): name is string => Boolean(name))
+                            .filter((name) =>
+                              name.toLowerCase().includes(vendorFilterSearch.trim().toLowerCase())
+                            )
+                        )
+                      )
+                        .sort((a, b) => a.localeCompare(b))
+                        .map((name) => (
+                          <button
+                            key={name}
+                            type="button"
+                            onClick={() => {
+                              setVendorFilter(name);
+                              setIsVendorFilterOpen(false);
+                              setVendorFilterSearch('');
+                            }}
+                            className={cn(
+                              'w-full text-left px-2.5 py-1.5 text-xs rounded-lg hover:bg-slate-50 truncate',
+                              vendorFilter === name ? 'font-semibold text-indigo-600 bg-indigo-50/50' : 'text-slate-700'
+                            )}
+                          >
+                            {name}
+                          </button>
+                        ))}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
 
             {/* Status Filter */}
             <select
