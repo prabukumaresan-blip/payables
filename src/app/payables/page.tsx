@@ -125,6 +125,12 @@ function PayablesContent() {
     setQueueIds([]);
   };
 
+  const handleAddSelectedToQueue = () => {
+    const merged = Array.from(new Set([...queueIds, ...selectedIds]));
+    localStorage.setItem('payables_payment_queue', JSON.stringify(merged));
+    setQueueIds(merged);
+  };
+
   // Pagination & Sorting
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 25;
@@ -859,6 +865,13 @@ function PayablesContent() {
           <div className="flex items-center flex-wrap gap-2">
             {selectedIds.length > 0 && (
               <div className="flex items-center flex-wrap gap-1.5 mr-1">
+                <button
+                  onClick={handleAddSelectedToQueue}
+                  className="flex items-center gap-1.5 rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+                  title="Add selected payables to Payables Queue"
+                >
+                  + Add to Queue
+                </button>
                 <button
                   onClick={() => { setIndividualRemarks({}); setIsExportOpen(true); }}
                   className="flex items-center gap-1.5 rounded-lg bg-indigo-50 border border-indigo-200 px-2.5 py-1.5 text-xs font-semibold text-indigo-750 hover:bg-indigo-100"
