@@ -37,6 +37,7 @@ import {
   MessageSquare
 } from 'lucide-react';
 import { getWhatsAppShareUrl, openWhatsApp, sendWhatsAppForPaidPayable } from '@/lib/utils/whatsapp';
+import jsPDF from 'jspdf';
 import { 
   parsePaymentFile, 
   matchPaymentRows, 
@@ -1039,16 +1040,37 @@ function PayablesContent() {
                                   const l = landownersList.find(land => (land.name || '').trim().toLowerCase() === targetName);
                                   const phone = v?.phone || e?.phone || l?.phone || null;
 
-                                  openWhatsApp({
-                                    vendorName: payable.vendor_name || payable.title,
-                                    phoneNumber: phone,
-                                    amount: Number(payable.paid_amount) || Number(payable.amount),
-                                    paymentDate: payable.payment_date,
-                                    referenceNo: payable.reference_no,
-                                    bankAccount: payable.bank_account,
-                                    companyName: payable.company?.name || null,
-                                    title: payable.title
-                                  });
+                                  // Generate & download Payment Confirmation PDF
+                                  try {
+                                    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+                                    const companyName = payable.company?.name || 'Payment Confirmation';
+                                    const amt = Number(payable.paid_amount) || Number(payable.amount) || 0;
+                                    doc.setFillColor(15, 23, 42);
+                                    doc.rect(0, 0, 210, 32, 'F');
+                                    doc.setTextColor(255, 255, 255);
+                                    doc.setFontSize(16);
+                                    doc.text(companyName.toUpperCase(), 15, 15);
+                                    doc.setFontSize(10);
+                                    doc.text('PAYMENT CONFIRMATION ADVICE', 15, 24);
+
+                                    doc.setTextColor(15, 23, 42);
+                                    doc.setFontSize(11);
+                                    doc.text(`Beneficiary: ${payable.vendor_name || payable.title}`, 15, 48);
+                                    doc.text(`Amount Paid: OMR ${amt.toFixed(3)}`, 15, 58);
+                                    doc.text(`Payment Date: ${payable.payment_date || format(new Date(), 'yyyy-MM-dd')}`, 15, 68);
+                                    doc.text(`Reference No: ${payable.reference_no || 'N/A'}`, 15, 78);
+                                    doc.text(`Bank Account: ${payable.bank_account || v?.bank_account || v?.account_no || 'N/A'}`, 15, 88);
+                                    doc.text(`Description: ${payable.title}`, 15, 98);
+
+                                    const safeVendor = (payable.vendor_name || 'Vendor').replace(/[^a-zA-Z0-9]/g, '_').substring(0, 25);
+                                    doc.save(`Payment_Confirmation_${safeVendor}.pdf`);
+                                  } catch (err) {
+                                    console.error('PDF generation failed:', err);
+                                  }
+
+                                  const digits = (phone || '').replace(/\D/g, '');
+                                  const waUrl = digits ? `https://wa.me/${digits}` : 'https://wa.me/';
+                                  window.open(waUrl, '_blank', 'noopener,noreferrer');
                                 }}
                                 className="rounded p-1 text-slate-400 hover:bg-emerald-50 hover:text-emerald-600 transition-colors"
                                 title={`Send WhatsApp payment advice to ${payable.vendor_name || 'vendor'}`}
