@@ -30,7 +30,7 @@ function PdcsContent() {
   const { selectedCompanyId, selectedCompany } = useCompany();
   const [pdcPayables, setPdcPayables] = useState<Payable[]>([]);
   const [loading, setLoading] = useState(true);
-  const [statusFilter, setStatusFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('pending');
   const [searchQuery, setSearchQuery] = useState('');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   
@@ -83,6 +83,7 @@ function PdcsContent() {
 
   // Filtered PDCs based on search query
   const filteredPdcs = pdcPayables.filter(p => {
+    if (statusFilter === 'pending' && p.status === 'paid') return false;
     if (!searchQuery.trim()) return true;
     const q = searchQuery.toLowerCase();
     const chequeNo = p.pdc?.cheque_no || p.reference_no || '';
