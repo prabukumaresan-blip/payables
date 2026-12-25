@@ -37,7 +37,7 @@ import {
   MessageSquare
 } from 'lucide-react';
 import { getWhatsAppShareUrl, openWhatsApp, sendWhatsAppForPaidPayable } from '@/lib/utils/whatsapp';
-import jsPDF from 'jspdf';
+import PaymentConfirmationModal from '@/components/vendors/PaymentConfirmationModal';
 import { 
   parsePaymentFile, 
   matchPaymentRows, 
@@ -102,6 +102,7 @@ function PayablesContent() {
 
   // Bulk Selection
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [confirmationPayable, setConfirmationPayable] = useState<Payable | null>(null);
   const [queueIds, setQueueIds] = useState<string[]>([]);
 
   useEffect(() => {
@@ -1033,45 +1034,7 @@ function PayablesContent() {
                             )}
                             {(payable.status === 'paid' || payable.status === 'partial') && (
                               <button
-                                onClick={() => {
-                                  const targetName = (payable.vendor_name || '').trim().toLowerCase();
-                                  const v = vendorsList.find(vendor => (vendor.name || '').trim().toLowerCase() === targetName);
-                                  const e = employeesList.find(emp => (emp.name || '').trim().toLowerCase() === targetName);
-                                  const l = landownersList.find(land => (land.name || '').trim().toLowerCase() === targetName);
-                                  const phone = v?.phone || e?.phone || l?.phone || null;
-
-                                  // Generate & download Payment Confirmation PDF
-                                  try {
-                                    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-                                    const companyName = payable.company?.name || 'Payment Confirmation';
-                                    const amt = Number(payable.paid_amount) || Number(payable.amount) || 0;
-                                    doc.setFillColor(15, 23, 42);
-                                    doc.rect(0, 0, 210, 32, 'F');
-                                    doc.setTextColor(255, 255, 255);
-                                    doc.setFontSize(16);
-                                    doc.text(companyName.toUpperCase(), 15, 15);
-                                    doc.setFontSize(10);
-                                    doc.text('PAYMENT CONFIRMATION ADVICE', 15, 24);
-
-                                    doc.setTextColor(15, 23, 42);
-                                    doc.setFontSize(11);
-                                    doc.text(`Beneficiary: ${payable.vendor_name || payable.title}`, 15, 48);
-                                    doc.text(`Amount Paid: OMR ${amt.toFixed(3)}`, 15, 58);
-                                    doc.text(`Payment Date: ${payable.payment_date || format(new Date(), 'yyyy-MM-dd')}`, 15, 68);
-                                    doc.text(`Reference No: ${payable.reference_no || 'N/A'}`, 15, 78);
-                                    doc.text(`Bank Account: ${payable.bank_account || v?.bank_account || v?.account_no || 'N/A'}`, 15, 88);
-                                    doc.text(`Description: ${payable.title}`, 15, 98);
-
-                                    const safeVendor = (payable.vendor_name || 'Vendor').replace(/[^a-zA-Z0-9]/g, '_').substring(0, 25);
-                                    doc.save(`Payment_Confirmation_${safeVendor}.pdf`);
-                                  } catch (err) {
-                                    console.error('PDF generation failed:', err);
-                                  }
-
-                                  const digits = (phone || '').replace(/\D/g, '');
-                                  const waUrl = digits ? `https://wa.me/${digits}` : 'https://wa.me/';
-                                  window.open(waUrl, '_blank', 'noopener,noreferrer');
-                                }}
+                                onClick={() => setConfirmationPayable(payable)}
                                 className="rounded p-1 text-slate-400 hover:bg-emerald-50 hover:text-emerald-600 transition-colors"
                                 title={`Send WhatsApp payment advice to ${payable.vendor_name || 'vendor'}`}
                               >
@@ -1701,6 +1664,45 @@ function PayablesContent() {
           onClose={() => setIsApprovalOpen(false)}
           data={approvalData}
         />
+
+        {/* Payment Confirmation Advice Modal (same as Vendor module) */}
+        {confirmationPayable && (() => {
+          const targetName = (confirmationPayable.vendor_name || '').trim().toLowerCase();
+          const matchedVendor = vendorsList.find(v => (v.name || '').trim().toLowerCase() === targetName);
+          const fallbackVendor = matchedVendor || {
+            id: confirmationPayable.id,
+            name: confirmationPayable.vendor_name || confirmationPayable.title,
+            phone: null,
+            bank_account: confirmationPayable.bank_account || null,
+            account_no: null,
+            bank_name: null,
+            swift_code: null,
+            bank_type: 'BANK_MUSCAT' as const,
+            contact_person: null,
+            email: null,
+            created_at: confirmationPayable.created_at
+          };
+          return (
+            <PaymentConfirmationModal
+              isOpen={true}
+              onClose={() => setConfirmationPayable(null)}
+              vendor={fallbackVendor}
+              payment={{
+                id: confirmationPayable.id,
+                payable_id: confirmationPayable.id,
+                amount: Number(confirmationPayable.paid_amount) || Number(confirmationPayable.amount),
+                payment_date: confirmationPayable.payment_date || format(new Date(), 'yyyy-MM-dd'),
+                reference_no: confirmationPayable.reference_no || null,
+                bank_account: confirmationPayable.bank_account || null,
+                notes: confirmationPayable.notes || null,
+                company_id: confirmationPayable.company_id || null,
+                created_at: confirmationPayable.created_at
+              }}
+              payable={confirmationPayable}
+              company={confirmationPayable.company || null}
+            />
+          );
+        })()}
       </div>
     </AppLayout>
   );
