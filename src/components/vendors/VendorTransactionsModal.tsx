@@ -843,10 +843,10 @@ export default function VendorTransactionsModal({
                 </div>
               )}
 
-              {/* Select Bill */}
+              {/* Select Bill (Optional - supports Direct Vendor Payment) */}
               <div className="space-y-1">
                 <label className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Select Bill / Payable to Pay <span className="text-rose-500">*</span>
+                  Apply To Bill (Optional)
                 </label>
                 {unpaidBills.length > 0 ? (
                   <select
@@ -859,9 +859,9 @@ export default function VendorTransactionsModal({
                         setPayAmount(remaining.toFixed(3));
                       }
                     }}
-                    required
                     className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-emerald-500"
                   >
+                    <option value="">Direct Vendor Payment (No specific bill)</option>
                     {unpaidBills.map((b) => {
                       const remaining = Math.max(0, (Number(b.amount) || 0) - (Number(b.paid_amount) || 0));
                       return (
