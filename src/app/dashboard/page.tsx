@@ -178,7 +178,7 @@ function DashboardContent() {
             <KPICard
               title="Total Payables"
               value={formatOMR(totalPayablesAmount)}
-              subtext="Total due in selected month"
+              subtext={selectedMonth === 'ALL' ? 'Total across all months' : 'Total due in selected month'}
               icon={CreditCard}
               iconColor="text-indigo-600"
               highlightColor="indigo"
@@ -212,7 +212,10 @@ function DashboardContent() {
           {/* Charts Row */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <CategoryBreakdown payables={payables} categories={categories} />
-            <MonthlyTrendChart allPayables={allPayables} currentMonthYear={selectedMonth} />
+            <MonthlyTrendChart
+              allPayables={allPayables}
+              currentMonthYear={selectedMonth === 'ALL' ? format(new Date(), 'yyyy-MM') : selectedMonth}
+            />
           </div>
 
           {/* Lists Row: Upcoming Due vs Recent Activity */}

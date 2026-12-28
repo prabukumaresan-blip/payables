@@ -174,6 +174,9 @@ export default function TopBar({ title, showMonthSelector = true, onMenuClick }:
               onChange={handleMonthChange}
               className="bg-transparent text-xs font-semibold text-slate-850 outline-none cursor-pointer pr-1"
             >
+              <option value="ALL" className="bg-white text-slate-900 font-semibold">
+                All Months
+              </option>
               {months.map((m) => (
                 <option key={m.value} value={m.value} className="bg-white text-slate-800">
                   {m.label}

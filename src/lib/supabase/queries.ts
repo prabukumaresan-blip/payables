@@ -262,34 +262,57 @@ export async function getCategories(): Promise<Category[]> {
 
 export async function getPayables(
   monthYear: string,
-  filters: { categoryId?: string; status?: string; search?: string; companyId?: string } = {}
+  filters: { categoryId?: string; status?: string; search?: string; companyId?: string; vendorName?: string } = {}
 ): Promise<Payable[]> {
   const companies = await getCompanies();
+  const isAllMonths = !monthYear || monthYear.toUpperCase() === 'ALL';
 
   if (!shouldUseMock()) {
     const supabase = createBrowserSupabase();
-    // Fetch items for the current month OR previous items that are unpaid (pending or overdue)
-    let query = supabase
-      .from('payables')
-      .select('*, category:categories(*), pdc:pdcs(*), loan:loan_schedule(*), payments:payment_history(*)')
-      .or(`month_year.eq.${monthYear},and(month_year.lt.${monthYear},status.in.(pending,overdue,partial))`);
+    const allRows: any[] = [];
+    let from = 0;
+    const pageSize = 1000;
+    let fetchError: any = null;
 
-    if (filters.categoryId && filters.categoryId !== 'all') {
-      query = query.eq('category_id', filters.categoryId);
-    }
-    if (filters.status && filters.status !== 'all') {
-      query = query.eq('status', filters.status);
-    }
-    if (filters.companyId && filters.companyId.toLowerCase() !== 'all') {
-      query = query.eq('company_id', filters.companyId);
-    }
-    if (filters.search) {
-      query = query.or(`title.ilike.%${filters.search}%,vendor_name.ilike.%${filters.search}%`);
+    while (true) {
+      let query = supabase
+        .from('payables')
+        .select('*, category:categories(*), pdc:pdcs(*), loan:loan_schedule(*), payments:payment_history(*)')
+        .range(from, from + pageSize - 1);
+
+      if (!isAllMonths) {
+        // Fetch items due in the selected month, paid in the selected month, OR unpaid items carried forward from earlier months
+        query = query.or(
+          `month_year.eq.${monthYear},and(payment_date.gte.${monthYear}-01,payment_date.lte.${monthYear}-31),and(month_year.lt.${monthYear},status.in.(pending,overdue,partial))`
+        );
+      }
+
+      if (filters.categoryId && filters.categoryId !== 'all') {
+        query = query.eq('category_id', filters.categoryId);
+      }
+      if (filters.status && filters.status !== 'all') {
+        query = query.eq('status', filters.status);
+      }
+      if (filters.companyId && filters.companyId.toLowerCase() !== 'all') {
+        query = query.eq('company_id', filters.companyId);
+      }
+      if (filters.vendorName && filters.vendorName !== 'all') {
+        query = query.ilike('vendor_name', `%${filters.vendorName.trim()}%`);
+      }
+
+      const { data, error } = await query;
+      if (error) {
+        fetchError = error;
+        break;
+      }
+      if (!data || data.length === 0) break;
+      allRows.push(...data);
+      if (data.length < pageSize) break;
+      from += pageSize;
     }
 
-    const { data, error } = await query;
-    if (!error && data) {
-      return data.map((p: any) => {
+    if (!fetchError) {
+      let mapped = allRows.map((p: any) => {
         const mappedPayments = (p.payments || []).map((item: any) => {
           let zohoPaymentId = item.zoho_payment_id || null;
           if (!zohoPaymentId && item.notes) {
@@ -304,16 +327,35 @@ export async function getPayables(
           payments: mappedPayments
         };
       });
+
+      if (filters.vendorName && filters.vendorName !== 'all') {
+        const targetVendor = filters.vendorName.trim().toLowerCase();
+        mapped = mapped.filter((p: any) => (p.vendor_name || '').trim().toLowerCase() === targetVendor);
+      }
+
+      if (filters.search) {
+        const term = filters.search.toLowerCase();
+        mapped = mapped.filter(
+          (p: any) =>
+            (p.title && p.title.toLowerCase().includes(term)) ||
+            (p.vendor_name && p.vendor_name.toLowerCase().includes(term))
+        );
+      }
+
+      return mapped;
     }
   }
 
   // Fallback to local storage mock
   const db = getMockDb();
-  let results = db.payables.filter((p) => {
-    const isCurrentMonth = p.month_year === monthYear;
-    const isPreviousUnpaid = p.month_year < monthYear && (p.status === 'pending' || p.status === 'overdue' || p.status === 'partial');
-    return isCurrentMonth || isPreviousUnpaid;
-  });
+  let results = isAllMonths
+    ? db.payables
+    : db.payables.filter((p) => {
+        const isCurrentMonth = p.month_year === monthYear;
+        const isPaidInMonth = Boolean(p.payment_date && p.payment_date.startsWith(monthYear));
+        const isPreviousUnpaid = p.month_year < monthYear && (p.status === 'pending' || p.status === 'overdue' || p.status === 'partial');
+        return isCurrentMonth || isPaidInMonth || isPreviousUnpaid;
+      });
 
   if (filters.categoryId && filters.categoryId !== 'all') {
     results = results.filter((p) => p.category_id === filters.categoryId);
@@ -323,6 +365,10 @@ export async function getPayables(
   }
   if (filters.companyId && filters.companyId.toLowerCase() !== 'all') {
     results = results.filter((p) => (p.company_id || 'comp-1') === filters.companyId);
+  }
+  if (filters.vendorName && filters.vendorName !== 'all') {
+    const targetVendor = filters.vendorName.trim().toLowerCase();
+    results = results.filter((p) => (p.vendor_name || '').trim().toLowerCase() === targetVendor);
   }
   if (filters.search) {
     const term = filters.search.toLowerCase();

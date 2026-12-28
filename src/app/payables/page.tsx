@@ -160,17 +160,16 @@ function PayablesContent() {
           categoryId: categoryIdFilter,
           status: statusFilter,
           search: searchQuery,
-          companyId: companyFilter && companyFilter.toLowerCase() !== 'all' ? companyFilter : undefined
+          companyId: companyFilter && companyFilter.toLowerCase() !== 'all' ? companyFilter : undefined,
+          vendorName: vendorFilter
         })
       ]);
       setCategories(cats);
       setVendorsList(vList);
       setEmployeesList(empList);
       setLandownersList(landList);
-      const filteredList = vendorFilter !== 'all'
-        ? list.filter((p) => (p.vendor_name || '').trim().toLowerCase() === vendorFilter.toLowerCase())
-        : list;
-      setPayables(filteredList);
+      setPayables(list);
+      setCurrentPage(1);
       setSelectedIds([]); // Clear selection
     } catch (e) {
       console.error('Error loading payables:', e);
@@ -933,8 +932,25 @@ function PayablesContent() {
               ))}
             </div>
           ) : payables.length === 0 ? (
-            <div className="py-20 text-center text-slate-400">
-              <p className="text-sm">No payables matched your filters in {format(new Date(selectedMonth + '-02'), 'MMMM yyyy')}.</p>
+            <div className="py-20 text-center text-slate-400 space-y-3">
+              <p className="text-sm">
+                {selectedMonth === 'ALL'
+                  ? 'No payables matched your filters across all months.'
+                  : `No payables matched your filters in ${format(new Date(selectedMonth + '-02'), 'MMMM yyyy')}.`}
+              </p>
+              {selectedMonth !== 'ALL' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const params = new URLSearchParams(searchParams.toString());
+                    params.set('month', 'ALL');
+                    router.push(`/payables?${params.toString()}`);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-50 border border-indigo-200 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 cursor-pointer"
+                >
+                  Show All Months
+                </button>
+              )}
             </div>
           ) : (
             <div className="overflow-x-auto min-h-[300px]">
