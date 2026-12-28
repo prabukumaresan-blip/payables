@@ -60,6 +60,9 @@ export default function TopBar({ title, showMonthSelector = true, onMenuClick }:
       });
       const data = await res.json();
       if (data.success) {
+        if (typeof window !== 'undefined' && Array.isArray(data.data?.vendors)) {
+          localStorage.setItem('payables_tracker_v2_vendors', JSON.stringify(data.data.vendors));
+        }
         const timeStr = format(new Date(), 'hh:mm a');
         setZohoStatus(prev => ({
           ...prev,

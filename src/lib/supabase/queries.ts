@@ -1070,18 +1070,35 @@ export async function getReports(
   const companies = await getCompanies();
   if (!shouldUseMock()) {
     const supabase = createBrowserSupabase();
-    let query = supabase
-      .from('payables')
-      .select('*, category:categories(*), pdc:pdcs(*), loan:loan_schedule(*)')
-      .or(`and(month_year.gte.${startMonth},month_year.lte.${endMonth}),and(month_year.lt.${startMonth},status.in.(pending,overdue,partial))`);
+    const allRows: any[] = [];
+    let from = 0;
+    const pageSize = 1000;
+    let fetchError: any = null;
 
-    if (filters.companyId && filters.companyId.toLowerCase() !== 'all') {
-      query = query.eq('company_id', filters.companyId);
+    while (true) {
+      let query = supabase
+        .from('payables')
+        .select('*, category:categories(*), pdc:pdcs(*), loan:loan_schedule(*)')
+        .or(`and(month_year.gte.${startMonth},month_year.lte.${endMonth}),and(month_year.lt.${startMonth},status.in.(pending,overdue,partial))`)
+        .range(from, from + pageSize - 1);
+
+      if (filters.companyId && filters.companyId.toLowerCase() !== 'all') {
+        query = query.eq('company_id', filters.companyId);
+      }
+
+      const { data, error } = await query;
+      if (error) {
+        fetchError = error;
+        break;
+      }
+      if (!data || data.length === 0) break;
+      allRows.push(...data);
+      if (data.length < pageSize) break;
+      from += pageSize;
     }
 
-    const { data, error } = await query;
-    if (!error && data) {
-      return (data as any[]).map((p: any) => ({
+    if (!fetchError) {
+      return allRows.map((p: any) => ({
         ...p,
         company: companies.find(c => c.id === p.company_id) || companies[0]
       })) as Payable[];
@@ -1163,9 +1180,10 @@ export async function getAllPayables(filters: { companyId?: string } = {}): Prom
   })) as Payable[];
 }
 
-export async function getVendors(): Promise<Vendor[]> {
+export async function getVendors(filters: { companyId?: string } = {}): Promise<Vendor[]> {
   const db = getMockDb();
   let vendorsList: Vendor[] = [];
+  let fetchedFromSupabase = false;
 
   if (!shouldUseMock()) {
     try {
@@ -1173,33 +1191,48 @@ export async function getVendors(): Promise<Vendor[]> {
       const allVendors: Vendor[] = [];
       let from = 0;
       const pageSize = 1000;
+      let fetchError: any = null;
       while (true) {
-        const { data, error } = await supabase
+        let query = supabase
           .from('vendors')
           .select('*')
           .order('name')
           .range(from, from + pageSize - 1);
-        if (error || !data || data.length === 0) break;
+
+        if (filters.companyId && filters.companyId.toLowerCase() !== 'all') {
+          query = query.or(`company_id.eq.${filters.companyId},company_id.is.null`);
+        }
+
+        const { data, error } = await query;
+        if (error) {
+          fetchError = error;
+          break;
+        }
+        if (!data || data.length === 0) break;
         allVendors.push(...data);
         if (data.length < pageSize) break;
         from += pageSize;
       }
-      if (allVendors.length > 0) {
+      if (!fetchError && allVendors.length > 0) {
         vendorsList = allVendors;
+        fetchedFromSupabase = true;
       }
     } catch (e) {
       console.warn('Error fetching Supabase vendors, using local:', e);
     }
   }
 
-  if (vendorsList.length === 0) {
+  if (!fetchedFromSupabase) {
     vendorsList = db.vendors;
+    if (filters.companyId && filters.companyId.toLowerCase() !== 'all') {
+      vendorsList = vendorsList.filter(v => !v.company_id || v.company_id === filters.companyId);
+    }
   }
 
-  // Calculate live payables balance for every vendor from all database payables
+  // Calculate live payables balance for every vendor from database payables (respecting company filter)
   let allPayables: Payable[] = [];
   try {
-    allPayables = await getAllPayables();
+    allPayables = await getAllPayables({ companyId: filters.companyId });
   } catch (e) {
     allPayables = db.payables;
   }
@@ -1241,18 +1274,33 @@ export async function getVendors(): Promise<Vendor[]> {
   return vendorsList.map((v) => {
     const vNameKey = (v.name || '').trim().toLowerCase();
     const stats = vendorStatsMap.get(vNameKey);
-    const localMatch = db.vendors.find(lv => lv.id === v.id || lv.name.toLowerCase().trim() === vNameKey);
+    const localMatch = !fetchedFromSupabase
+      ? db.vendors.find(lv => lv.id === v.id || lv.name.toLowerCase().trim() === vNameKey)
+      : undefined;
+
+    const zohoContactId = v.zoho_contact_id !== undefined ? v.zoho_contact_id : (localMatch?.zoho_contact_id || null);
+    const zohoLastSyncedAt = v.zoho_last_synced_at !== undefined ? v.zoho_last_synced_at : (localMatch?.zoho_last_synced_at || null);
+    const unusedCredits = v.unused_credits_payable_amount !== undefined && v.unused_credits_payable_amount !== null
+      ? Number(v.unused_credits_payable_amount)
+      : Number(localMatch?.unused_credits_payable_amount ?? 0);
+
+    const rawExistingOutstanding = v.outstanding_payable_amount !== undefined && v.outstanding_payable_amount !== null
+      ? Number(v.outstanding_payable_amount)
+      : Number(localMatch?.outstanding_payable_amount ?? 0);
 
     const calculatedPending = stats ? Number(stats.totalPending.toFixed(3)) : 0;
-    const existingOutstanding = Number(v.outstanding_payable_amount || localMatch?.outstanding_payable_amount || 0);
-    const finalOutstanding = calculatedPending > 0 ? calculatedPending : existingOutstanding;
+    const isZohoSynced = Boolean(zohoContactId && zohoLastSyncedAt);
+    // Trust authoritative Zoho Books balance when synced; only fall back to local payables sum for non-Zoho vendors
+    const finalOutstanding = isZohoSynced
+      ? Number(rawExistingOutstanding.toFixed(3))
+      : (calculatedPending > 0 ? calculatedPending : rawExistingOutstanding);
 
     return {
       ...v,
-      zoho_contact_id: v.zoho_contact_id !== undefined ? v.zoho_contact_id : (localMatch?.zoho_contact_id || null),
+      zoho_contact_id: zohoContactId,
       outstanding_payable_amount: finalOutstanding,
-      unused_credits_payable_amount: v.unused_credits_payable_amount !== undefined ? v.unused_credits_payable_amount : (localMatch?.unused_credits_payable_amount || 0),
-      zoho_last_synced_at: v.zoho_last_synced_at !== undefined ? v.zoho_last_synced_at : (localMatch?.zoho_last_synced_at || null)
+      unused_credits_payable_amount: unusedCredits,
+      zoho_last_synced_at: zohoLastSyncedAt
     };
   }).sort((a, b) => a.name.localeCompare(b.name));
 }

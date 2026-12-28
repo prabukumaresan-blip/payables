@@ -119,6 +119,13 @@ export async function POST(req: NextRequest) {
         }
       }).filter(v => Boolean(v.name));
 
+      // Deduplicate vendors by ID to avoid Postgres ON CONFLICT batch errors
+      const vendorsById = new Map<string, any>();
+      vendorsToUpsert.forEach((v) => {
+        vendorsById.set(v.id, v);
+      });
+      vendorsToUpsert = Array.from(vendorsById.values());
+
       // Batch Upsert Vendors in chunks of 100
       for (let i = 0; i < vendorsToUpsert.length; i += 100) {
         const chunk = vendorsToUpsert.slice(i, i + 100).map(v => ({
@@ -208,6 +215,7 @@ export async function POST(req: NextRequest) {
             reference_no: bill.bill_number,
             zoho_bill_id: bill.bill_id,
             zoho_bill_number: bill.bill_number,
+            zoho_contact_id: bill.vendor_id || match?.zoho_contact_id || null,
             notes: notesTag,
             created_at: match?.created_at || now,
             updated_at: now
@@ -216,24 +224,52 @@ export async function POST(req: NextRequest) {
           return item;
         });
 
-      // Map of Zoho vendors with 0 outstanding balance
+      // Deduplicate active Zoho payables by ID
+      const activePayablesById = new Map<string, any>();
+      activeZohoPayables.forEach((p: any) => {
+        activePayablesById.set(p.id, p);
+      });
+      const dedupedActiveZohoPayables = Array.from(activePayablesById.values());
+
+      // Track Zoho vendors with 0 outstanding balance by contact_id, contact_name, company_name, and linked local vendor name
+      const zeroBalanceZohoContactIds = new Set<string>();
       const zeroBalanceZohoVendors = new Set<string>();
       zohoVendors.forEach(v => {
-        if (v.outstanding_payable_amount <= 0 && v.contact_name) {
-          zeroBalanceZohoVendors.add(v.contact_name.trim().toLowerCase());
+        if (Number(v.outstanding_payable_amount || 0) <= 0) {
+          if (v.contact_id) zeroBalanceZohoContactIds.add(String(v.contact_id));
+          if (v.contact_name) zeroBalanceZohoVendors.add(v.contact_name.trim().toLowerCase());
+          if (v.company_name) zeroBalanceZohoVendors.add(v.company_name.trim().toLowerCase());
+        }
+      });
+
+      // Include local vendor names that are linked to zero-balance Zoho contacts
+      vendorsToUpsert.forEach((v: any) => {
+        if (Number(v.outstanding_payable_amount || 0) <= 0) {
+          if (v.name) zeroBalanceZohoVendors.add(v.name.trim().toLowerCase());
+          if (v.zoho_contact_id) zeroBalanceZohoContactIds.add(String(v.zoho_contact_id));
+        }
+      });
+      existingVendorsList.forEach((v: any) => {
+        if (v.zoho_contact_id && zeroBalanceZohoContactIds.has(String(v.zoho_contact_id)) && v.name) {
+          zeroBalanceZohoVendors.add(v.name.trim().toLowerCase());
         }
       });
 
       // B. Identify any payables that are settled in Zoho:
       // 1) Previously imported Zoho payables not in unpaid bills
-      // 2) Any pending payables for vendors confirmed by Zoho to have 0 outstanding balance
+      // 2) Any pending/overdue/partial payables for vendors confirmed by Zoho to have 0 outstanding balance
       const settledZohoPayables = existingPayablesList
         .filter((p: any) => {
-          if (p.status === 'paid') return false;
+          if (p.status === 'paid' || p.status === 'cancelled') return false;
+          if (activePayablesById.has(p.id)) return false;
 
           const zohoMatch = p.notes?.match(/\[ZOHO_BILL:([a-zA-Z0-9_-]+)\]/);
           const zohoBillId = p.zoho_bill_id || (zohoMatch ? zohoMatch[1] : null);
           if (zohoBillId && !unpaidZohoBillsMap.has(zohoBillId)) {
+            return true;
+          }
+
+          if (p.zoho_contact_id && zeroBalanceZohoContactIds.has(String(p.zoho_contact_id))) {
             return true;
           }
 
@@ -252,7 +288,7 @@ export async function POST(req: NextRequest) {
           updated_at: now
         }));
 
-      payablesToUpsert = [...activeZohoPayables, ...settledZohoPayables];
+      payablesToUpsert = [...dedupedActiveZohoPayables, ...settledZohoPayables];
 
       // Batch Upsert Payables in chunks of 100
       for (let i = 0; i < payablesToUpsert.length; i += 100) {

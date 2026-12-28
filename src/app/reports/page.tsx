@@ -69,7 +69,7 @@ function ReportsContent() {
       
       const [cats, vList, allPList, periodList] = await Promise.all([
         getCategories(),
-        getVendors(),
+        getVendors({ companyId: cFilter }),
         getAllPayables({ companyId: cFilter }),
         getReports(start, end, { companyId: cFilter })
       ]);
@@ -93,9 +93,23 @@ function ReportsContent() {
     setSyncingZoho(true);
     setZohoSyncMessage(null);
     try {
-      const res = await fetch('/api/zoho/sync', { method: 'POST' });
+      const activeCompany = reportCompanyFilter && reportCompanyFilter.toLowerCase() !== 'all'
+        ? companies.find(c => c.id === reportCompanyFilter) || selectedCompany
+        : selectedCompany;
+
+      const res = await fetch('/api/zoho/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          company_id: activeCompany?.id || null,
+          organization_id: activeCompany?.zoho_organization_id || null
+        })
+      });
       const data = await res.json();
       if (data.success) {
+        if (typeof window !== 'undefined' && Array.isArray(data.data?.vendors)) {
+          localStorage.setItem('payables_tracker_v2_vendors', JSON.stringify(data.data.vendors));
+        }
         setZohoSyncMessage({
           type: 'success',
           text: `Synced ${data.data.updatedVendorsCount} vendors and ${data.data.syncedBillsCount} bills from Zoho Books.`
@@ -116,10 +130,6 @@ function ReportsContent() {
       setSyncingZoho(false);
     }
   };
-
-  useEffect(() => {
-    loadData();
-  }, [startMonth, endMonth]);
 
   // Filter payables based on Category & All vs Unpaid
   const filteredPayables = React.useMemo(() => {
@@ -276,7 +286,10 @@ function ReportsContent() {
       existing.vendorObj = v;
       existing.zohoCredit = Number(v.unused_credits_payable_amount || 0);
       existing.zohoOutstanding = Number(v.outstanding_payable_amount || 0);
-      const finalOutstanding = existing.allTimePending > 0 ? existing.allTimePending : existing.zohoOutstanding;
+      const isZohoSynced = Boolean(v.zoho_contact_id && v.zoho_last_synced_at);
+      const finalOutstanding = isZohoSynced
+        ? existing.zohoOutstanding
+        : (existing.allTimePending > 0 ? existing.allTimePending : existing.zohoOutstanding);
       existing.allTimePending = finalOutstanding;
       existing.netPayable = Math.max(0, finalOutstanding - existing.zohoCredit);
 
@@ -1232,12 +1245,15 @@ function ReportsContent() {
                   const displayCategories = [...categories, uncatCategory];
 
                   return displayCategories.map((cat) => {
+                    if (selectedCategoryFilter !== 'all' && cat.id !== selectedCategoryFilter) return null;
+
                     const catPayables = filteredPayables.filter((p) => (p.category_id || 'uncategorized') === cat.id || (cat.id === 'uncategorized' && !p.category_id));
                     
                     const zohoVendorsForCat = vendors.filter(v => {
                       if (!v.zoho_contact_id) return false;
                       const out = Number(v.outstanding_payable_amount || 0);
-                      if (out <= 0) return false;
+                      const credit = Number(v.unused_credits_payable_amount || 0);
+                      if (Math.max(0, out - credit) <= 0) return false;
                       const vName = (v.name || '').trim().toLowerCase();
                       const vCat = vendorPrimaryCategory.get(vName) || 'uncategorized';
                       return vCat === cat.id;
